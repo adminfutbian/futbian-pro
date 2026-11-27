@@ -136,7 +136,18 @@ export default function Navbar() {
   📖 Manual
 </Link>
 
-
+<Link
+  href="/ia-deportiva"
+  className="bg-purple-600/30 text-purple-300 border border-purple-400/60 px-3 py-1.5 rounded-lg font-black uppercase text-xs hover:bg-purple-600 hover:text-white transition"
+>
+  ✨ IA Noticias
+</Link>
+<Link
+  href="/manual"
+  className="bg-cyan-500/20 text-cyan-300 border border-cyan-400/60 px-3 py-1.5 rounded-lg font-black uppercase text-xs hover:bg-cyan-500 hover:text-black transition"
+>
+  📖 Manual
+</Link>
           <Link
             href="/en-vivo"
             className="bg-red-600/20 text-red-400 border border-red-500/60 px-3 py-1.5 rounded-lg hover:bg-red-600 hover:text-white transition"
@@ -285,7 +296,20 @@ export default function Navbar() {
 >
   📖 Manual App
 </Link>
-
+<Link
+  href="/ia-deportiva"
+  onClick={cerrarMenu}
+  className="bg-purple-900/60 text-purple-200 p-3 rounded-xl border border-purple-400/50 text-center"
+>
+  ✨ IA Noticias
+</Link>
+<Link
+  href="/manual"
+  onClick={cerrarMenu}
+  className="bg-slate-900 text-cyan-300 p-3 rounded-xl border border-cyan-500/40 text-center"
+>
+  📖 Manual App
+</Link>
             <Link
               href="/en-vivo"
               onClick={cerrarMenu}
