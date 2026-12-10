@@ -43,9 +43,7 @@ export default function GoleadoresPage() {
       <div className="bg-slate-900 p-5 rounded-2xl border-2 border-slate-800 space-y-4">
         <div className="flex flex-wrap justify-between items-center gap-4">
           <div>
-            <span className="bg-blue-600 text-white text-xs font-black px-2.5 py-1 rounded uppercase">
-              RANKING DE ARTILLEROS CON GOLES CONVERTIDOS (GOLES &gt; 0)
-            </span>
+            
             <h1 className="text-2xl font-black text-white mt-1">
               Tabla de Goleadores — Serie {serieFiltro}
             </h1>

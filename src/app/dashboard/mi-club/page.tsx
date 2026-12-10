@@ -399,9 +399,7 @@ export default function MiClubPage() {
 
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="bg-blue-600 text-white text-xs font-black px-2.5 py-0.5 rounded uppercase tracking-wider">
-                PORTAL OFICIAL DE CLUB • AUTOGESTIÓN Y NÓMINAS
-              </span>
+              
               {miClub?.bloqueadoDeportivo ? (
                 <span className="bg-red-950 text-red-300 border border-red-500 text-xs font-black px-2.5 py-0.5 rounded uppercase">
                   🔒 Bloqueado en Tesorería ($

@@ -117,9 +117,7 @@ export default function TransmisionEnVivoPage() {
       {/* Cabecera */}
       <div className="bg-slate-900 p-5 sm:p-6 rounded-2xl border-2 border-red-500/60 flex flex-wrap justify-between items-center gap-4">
         <div>
-          <span className="bg-red-600 text-white text-xs font-black px-2.5 py-1 rounded uppercase animate-pulse">
-            🔴 SEÑAL OFICIAL STREAMING PPV • PAYWALL DIGITAL
-          </span>
+         
           <h1 className="text-xl sm:text-2xl font-black text-white mt-2">
             {partidoActivo.enunciado || "Transmisión en Vivo — San Fabián"}
           </h1>

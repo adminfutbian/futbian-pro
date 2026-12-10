@@ -209,9 +209,7 @@ export default function CrearTorneoPage() {
     <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-6">
       {/* Cabecera */}
       <div className="bg-slate-900 p-5 sm:p-6 rounded-2xl border-2 border-slate-800">
-        <span className="bg-yellow-400 text-black text-xs font-black px-2.5 py-1 rounded uppercase tracking-wider">
-          MOTOR DE COMPETICIONES • FORMATO LIGA Y GRUPOS SIMÉTRICOS
-        </span>
+       
         <h1 className="text-2xl font-black text-white mt-2">
           Creador de Torneos y Campeonatos Cortos
         </h1>

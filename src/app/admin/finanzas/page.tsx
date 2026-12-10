@@ -248,9 +248,7 @@ export default function FinanzasPage() {
       {/* Cabecera */}
       <div className="bg-slate-900 p-5 sm:p-6 rounded-2xl border-2 border-slate-800 flex flex-wrap justify-between items-center gap-4">
         <div>
-          <span className="bg-emerald-600 text-white text-xs font-black px-2.5 py-1 rounded uppercase">
-            TESORERÍA Y LIBRO MAYOR • CU-03
-          </span>
+          
           <h1 className="text-xl sm:text-2xl font-black text-white mt-1">
             Finanzas, Ingresos por Transmisiones, Cuotas y Multas
           </h1>

@@ -134,9 +134,7 @@ export default function ConfigMultimediaVivoPage() {
   return (
     <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-6">
       <div className="bg-slate-900 p-5 sm:p-6 rounded-2xl border-2 border-red-500/60">
-        <span className="bg-red-600 text-white text-xs font-black px-2.5 py-1 rounded uppercase">
-          PERFIL MULTIMEDIA & PRODUCCIÓN STREAMING
-        </span>
+       
         <h1 className="text-2xl font-black text-white mt-2">
           Configuración de Partidos En Vivo, Enunciados y URL de Transmisión
         </h1>

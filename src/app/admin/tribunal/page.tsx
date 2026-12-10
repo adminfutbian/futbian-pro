@@ -238,9 +238,7 @@ export default function TribunalPage() {
   return (
     <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-6">
       <div className="bg-slate-900 p-5 sm:p-6 rounded-2xl border-2 border-slate-800">
-        <span className="bg-red-600 text-white text-xs font-black px-2.5 py-1 rounded uppercase tracking-wider">
-          TRIBUNAL DE DISCIPLINA CONECTADO AL PADRÓN • CU-02
-        </span>
+        
         <h1 className="text-2xl font-black text-white mt-2">
           Control de Sancionados, Reducción/Aumento de Condenas y Aranceles
         </h1>

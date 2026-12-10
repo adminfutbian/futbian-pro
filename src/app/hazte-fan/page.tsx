@@ -174,9 +174,7 @@ export default function HazteFanPage() {
       {/* Cabecera Hazte Fan */}
       <div className="bg-slate-900 p-6 rounded-2xl border-2 border-yellow-400 shadow-2xl flex flex-wrap justify-between items-center gap-4">
         <div>
-          <span className="bg-yellow-400 text-black text-xs font-black px-3 py-1 rounded uppercase tracking-wider">
-            ⭐ COMUNIDAD OFICIAL DE HINCHAS • SAN FABIÁN
-          </span>
+          
           <h1 className="text-2xl sm:text-3xl font-black text-white mt-2">
             ¡Hazte Fan! Sigue a tu Club Favorito en Tiempo Real
           </h1>

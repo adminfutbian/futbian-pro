@@ -30,28 +30,34 @@ import {
   increment,
 } from "firebase/firestore";
 import { registrarAccionAuditoria } from "@/lib/auditLogger";
+import {
+  Play,
+  Pause,
+  Square,
+  SkipForward,
+  Lock,
+  CheckCircle2,
+  Search,
+} from "lucide-react";
 
 export default function PlanillaPage() {
   const [online, setOnline] = useState(true);
   const [rolUsuario, setRolUsuario] = useState<string>("turno");
-  const [partidosFixture, setPartidosFixture] = useState<EncuentroFixture[]>(
-    []
-  );
+  const [partidosFixture, setPartidosFixture] = useState<EncuentroFixture[]>([]);
   const [jugadores, setJugadores] = useState<Jugador[]>([]);
 
-  // Selección de Fecha, Partido y Serie
   const [jornadaSel, setJornadaSel] = useState<number>(1);
   const [serieSel, setSerieSel] = useState<SerieOficial>("Honor");
   const [fixtureMatchIdSel, setFixtureMatchIdSel] = useState<string>("");
 
-  // Cronómetro en Vivo y Tiempo por Serie
+  // Cronómetro y estado de finalización
   const [duracionPorTiempo, setDuracionPorTiempo] = useState<number>(45);
   const [relojCorriendo, setRelojCorriendo] = useState<boolean>(false);
+  const [partidoFinalizado, setPartidoFinalizado] = useState<boolean>(false);
   const [segundosTranscurridos, setSegundosTranscurridos] = useState<number>(0);
   const [mitadActual, setMitadActual] = useState<1 | 2>(1);
   const [minuto, setMinuto] = useState<number>(1);
 
-  // Filtros rápidos de jugadores y causales
   const [busquedaJugLocal, setBusquedaJugLocal] = useState("");
   const [busquedaJugVisita, setBusquedaJugVisita] = useState("");
   const [jugadorLocalSel, setJugadorLocalSel] = useState("");
@@ -63,7 +69,6 @@ export default function PlanillaPage() {
     "ROJA_DIRECTA_JUEGO_BRUSCO"
   );
 
-  // Flujo Turno -> Ratificación Árbitro
   const [nombreTurno, setNombreTurno] = useState("");
   const [firmaArbitro, setFirmaArbitro] = useState("");
   const [alertaOperativa, setAlertaOperativa] = useState("");
@@ -73,10 +78,10 @@ export default function PlanillaPage() {
     jornada: 1,
     serie: "Honor",
     duracionTiempoMinutos: 45,
-    clubLocalId: "halcones",
-    clubLocalNombre: "CD Los Halcones",
-    clubVisitaId: "estrella",
-    clubVisitaNombre: "Estrella Precordillerana",
+    clubLocalId: "paso-ancho",
+    clubLocalNombre: "Paso Ancho",
+    clubVisitaId: "la-ribera",
+    clubVisitaNombre: "La Ribera",
     golesLocal: 0,
     golesVisita: 0,
     incidencias: [],
@@ -85,6 +90,8 @@ export default function PlanillaPage() {
   });
 
   const soloLectura = rolUsuario === "adminasociacion";
+  const bloqueadoPorCierre =
+    soloLectura || acta.estado === "cerrado_inmutable" || partidoFinalizado;
 
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, async (u) => {
@@ -96,19 +103,17 @@ export default function PlanillaPage() {
     return () => unsubAuth();
   }, []);
 
-  // Efecto del Cronómetro en Vivo: actualiza el minutaje automáticamente
   useEffect(() => {
-    if (!relojCorriendo) return;
+    if (!relojCorriendo || partidoFinalizado) return;
     const interval = setInterval(() => {
       setSegundosTranscurridos((prev) => {
         const nuevo = prev + 1;
-        const minCalc = Math.floor(nuevo / 60) + 1;
-        setMinuto(minCalc);
+        setMinuto(Math.floor(nuevo / 60) + 1);
         return nuevo;
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [relojCorriendo]);
+  }, [relojCorriendo, partidoFinalizado]);
 
   useEffect(() => {
     setOnline(navigator.onLine);
@@ -155,9 +160,7 @@ export default function PlanillaPage() {
   }, []);
 
   const formatearCronometro = (totalSeg: number) => {
-    const mins = Math.floor(totalSeg / 60)
-      .toString()
-      .padStart(2, "0");
+    const mins = Math.floor(totalSeg / 60).toString().padStart(2, "0");
     const segs = (totalSeg % 60).toString().padStart(2, "0");
     return `${mins}:${segs}`;
   };
@@ -167,11 +170,7 @@ export default function PlanillaPage() {
     const tiempoSugerido = TIEMPOS_JUEGO_POR_DEFECTO[nuevaSerie] || 40;
     setDuracionPorTiempo(tiempoSugerido);
     if (fixtureMatchIdSel) {
-      seleccionarEncuentroDelFixture(
-        fixtureMatchIdSel,
-        nuevaSerie,
-        tiempoSugerido
-      );
+      seleccionarEncuentroDelFixture(fixtureMatchIdSel, nuevaSerie, tiempoSugerido);
     } else {
       setActa((prev) => ({
         ...prev,
@@ -190,8 +189,11 @@ export default function PlanillaPage() {
     const match = partidosFixture.find((m) => m.id === matchId);
     if (match) {
       setRelojCorriendo(false);
+      setPartidoFinalizado(false);
       setSegundosTranscurridos(0);
+      setMitadActual(1);
       setMinuto(1);
+      setAlertaOperativa("");
       setActa({
         id: `${match.id}-${serieAct.toLowerCase().replace(/\s+/g, "")}`,
         fixtureMatchId: match.id,
@@ -213,7 +215,7 @@ export default function PlanillaPage() {
   };
 
   const comenzarOPausarReloj = () => {
-    if (acta.estado === "cerrado_inmutable") return;
+    if (bloqueadoPorCierre) return;
     if (!relojCorriendo && acta.estado === "programado") {
       setActa((prev) => ({ ...prev, estado: "en_juego" }));
     }
@@ -221,15 +223,33 @@ export default function PlanillaPage() {
   };
 
   const iniciarSegundoTiempo = () => {
+    if (bloqueadoPorCierre) return;
     setMitadActual(2);
     setSegundosTranscurridos(duracionPorTiempo * 60);
     setMinuto(duracionPorTiempo + 1);
     setRelojCorriendo(true);
   };
 
-  const duelosDeLaFecha = partidosFixture.filter(
-    (p) => p.jornada === jornadaSel
-  );
+  // NUEVO: Botón Finalizar Partido (detiene el reloj y deja el acta lista para firmas)
+  const finalizarTiempoPartido = async () => {
+    if (soloLectura || acta.estado === "cerrado_inmutable") return;
+    setRelojCorriendo(false);
+    setPartidoFinalizado(true);
+    const actaFinalizada: ActaPartido = {
+      ...acta,
+      estado: "pendiente_ratificacion_arbitro",
+      sincronizado: false,
+    };
+    setActa(actaFinalizada);
+    await guardarActaOfflineFirst(actaFinalizada);
+    setAlertaOperativa(
+      `Partido finalizado en el minuto ${minuto}' (${formatearCronometro(
+        segundosTranscurridos
+      )}). El reloj se ha detenido. Proceda a la firma del Turno y ratificación del Árbitro.`
+    );
+  };
+
+  const duelosDeLaFecha = partidosFixture.filter((p) => p.jornada === jornadaSel);
 
   const nominaLocalFiltrada = jugadores.filter(
     (j) =>
@@ -251,7 +271,7 @@ export default function PlanillaPage() {
     tipo: "gol" | "amarilla" | "roja",
     equipo: "local" | "visita"
   ) => {
-    if (soloLectura || acta.estado === "cerrado_inmutable") return;
+    if (bloqueadoPorCierre) return;
     setAlertaOperativa("");
 
     const jugId = equipo === "local" ? jugadorLocalSel : jugadorVisitaSel;
@@ -262,7 +282,7 @@ export default function PlanillaPage() {
     const jugObj = jugadores.find((j) => j.id === jugId);
     if (!jugObj) {
       setAlertaOperativa(
-        `⚠ Seleccione al jugador de ${clubNombre} (${acta.serie}) antes de anotar la incidencia.`
+        `Seleccione un jugador de ${clubNombre} (${acta.serie}) antes de registrar la incidencia.`
       );
       return;
     }
@@ -296,16 +316,11 @@ export default function PlanillaPage() {
 
     const nuevaActa: ActaPartido = {
       ...acta,
-      estado:
-        acta.estado === "programado" ? "en_juego" : acta.estado,
+      estado: acta.estado === "programado" ? "en_juego" : acta.estado,
       golesLocal:
-        tipo === "gol" && equipo === "local"
-          ? acta.golesLocal + 1
-          : acta.golesLocal,
+        tipo === "gol" && equipo === "local" ? acta.golesLocal + 1 : acta.golesLocal,
       golesVisita:
-        tipo === "gol" && equipo === "visita"
-          ? acta.golesVisita + 1
-          : acta.golesVisita,
+        tipo === "gol" && equipo === "visita" ? acta.golesVisita + 1 : acta.golesVisita,
       incidencias: [nueva, ...acta.incidencias],
       sincronizado: false,
     };
@@ -323,9 +338,9 @@ export default function PlanillaPage() {
           clubId,
           clubNombre,
           tipo: "MULTA_TRIBUNAL_CANCHA",
-          concepto: `Sanción Cancha Min ${minuto}' (${tipo.toUpperCase()} - ${
+          concepto: `Sanción Min ${minuto}' (${tipo.toUpperCase()} - ${
             jugObj.nombre
-          } - Serie ${acta.serie}): ${nueva.causalDetalle}`,
+          } - ${acta.serie}): ${nueva.causalDetalle}`,
           monto: montoCobro,
           fecha: new Date().toISOString(),
           estado: "PENDIENTE",
@@ -351,15 +366,13 @@ export default function PlanillaPage() {
     }
   };
 
-  // Paso 1 de cierre: El Turno envía la planilla para que el Árbitro la ratifique
   const enviarPlanillaPorElTurno = async () => {
     if (!nombreTurno.trim()) {
-      setAlertaOperativa(
-        "⚠ Ingrese el nombre o RUT del Director de Turno para firmar el llenado de mesa."
-      );
+      setAlertaOperativa("Ingrese el nombre o RUT del Director de Turno.");
       return;
     }
     setRelojCorriendo(false);
+    setPartidoFinalizado(true);
     const actaTurno: ActaPartido = {
       ...acta,
       nombreTurno: nombreTurno.trim(),
@@ -369,21 +382,20 @@ export default function PlanillaPage() {
     setActa(actaTurno);
     await guardarActaOfflineFirst(actaTurno);
     setAlertaOperativa(
-      `✓ Planilla completada por el Turno (${nombreTurno}). Lista para Ratificación del Árbitro.`
+      `Planilla firmada por el Turno (${nombreTurno}). Lista para ratificación arbitral.`
     );
   };
 
-  // Paso 2 de cierre: El Árbitro ratifica lo llenado por el Turno y sella el acta con SHA-256
   const ratificarPorArbitroYSellar = async () => {
     if (soloLectura) return;
     if (!firmaArbitro.trim()) {
-      setAlertaOperativa(
-        "⚠ El Árbitro debe ingresar su PIN o Firma Digital para ratificar la planilla del Turno."
-      );
+      setAlertaOperativa("El Árbitro debe ingresar su PIN o Firma Digital.");
       return;
     }
 
     setRelojCorriendo(false);
+    setPartidoFinalizado(true);
+
     const rawData = JSON.stringify({
       ...acta,
       nombreTurno,
@@ -424,7 +436,6 @@ export default function PlanillaPage() {
           ? 1
           : 0;
 
-      // Actualizar tanto el acumulado del club como el desglose específico de la serie jugada
       await setDoc(
         doc(db, "equipos", acta.clubLocalId),
         {
@@ -462,61 +473,59 @@ export default function PlanillaPage() {
       await registrarAccionAuditoria(
         "PLANILLA",
         "RATIFICACION_ARBITRAL_SHA256",
-        `Acta ratificada por Árbitro (${firmaArbitro}) y llenada por Turno (${
-          nombreTurno || "Mesa"
-        }): ${acta.clubLocalNombre} ${acta.golesLocal} - ${
-          acta.golesVisita
-        } ${acta.clubVisitaNombre} (${acta.serie})`
+        `Acta sellada: ${acta.clubLocalNombre} ${acta.golesLocal} - ${acta.golesVisita} ${acta.clubVisitaNombre} (${acta.serie})`
       );
 
       setAlertaOperativa(
-        `✓ ACTA RATIFICADA POR EL ÁRBITRO Y SELLADA: Puntos sumados a la Serie ${acta.serie}.`
+        `Acta ratificada y sellada con SHA-256. Puntos sumados a la Serie ${acta.serie}.`
       );
     }
   };
 
   return (
-    <div className="min-h-screen py-6 px-3 sm:px-6 bg-slate-950 text-white">
-      <div className="max-w-5xl mx-auto space-y-5">
-        {/* Cabecera: Selección de Fecha, Partido, Serie y Duración de Tiempo */}
-        <div className="p-5 rounded-2xl border-2 bg-slate-900 border-slate-800 space-y-4">
+    <div className="min-h-screen bg-[#070b14] text-slate-100 py-8 px-4 sm:px-6">
+      <div className="max-w-5xl mx-auto space-y-6">
+        {/* Cabecera y Selectores */}
+        <div className="bg-[#0f172a] p-5 rounded-xl border border-slate-800 space-y-4">
           <div className="flex flex-wrap justify-between items-center gap-3">
             <div>
-              <span className="bg-blue-600 text-white text-xs font-black px-2.5 py-1 rounded uppercase">
-                MESA DE TURNO & RATIFICACIÓN ARBITRAL • CU-01
-              </span>
-              <h1 className="text-xl sm:text-2xl font-black mt-1">
-                Planilla con Cronómetro por Serie y Ratificación
-              </h1>
+              <h1 className="text-2xl font-bold text-white">Planilla Arbitral</h1>
+              <p className="text-sm text-slate-400">
+                Control de tiempo, incidencias y ratificación oficial
+              </p>
             </div>
 
             <span
-              className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase border-2 ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
                 acta.estado === "cerrado_inmutable"
-                  ? "bg-red-600 text-white border-white"
-                  : acta.estado === "pendiente_ratificacion_arbitro"
-                  ? "bg-amber-500 text-black border-white animate-pulse"
-                  : "bg-emerald-600 text-white border-emerald-300"
+                  ? "bg-red-950/70 text-red-300 border-red-800"
+                  : partidoFinalizado
+                  ? "bg-amber-950/70 text-amber-300 border-amber-700"
+                  : relojCorriendo
+                  ? "bg-emerald-950/70 text-emerald-300 border-emerald-700"
+                  : "bg-slate-900 text-slate-300 border-slate-700"
               }`}
             >
-              {acta.estado === "cerrado_inmutable" && "🔒 RATIFICADA POR ÁRBITRO"}
-              {acta.estado === "pendiente_ratificacion_arbitro" &&
-                "⏳ LLENADA POR TURNO (FALTA RATIFICAR ÁRBITRO)"}
-              {(acta.estado === "programado" || acta.estado === "en_juego") &&
-                `⏱ ${relojCorriendo ? "RELOJ EN MARCHA" : "RELOJ DETENIDO"}`}
+              {acta.estado === "cerrado_inmutable"
+                ? "Acta Sellada (Inmutable)"
+                : partidoFinalizado
+                ? "Partido Finalizado (Pendiente de Firmas)"
+                : relojCorriendo
+                ? "Partido en Juego"
+                : "Reloj Detenido"}
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-slate-800">
             <div>
-              <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">
-                1. Fecha del Campeonato
+              <label className="block text-xs font-medium text-slate-400 mb-1">
+                Fecha
               </label>
               <select
-                disabled={soloLectura || acta.estado === "cerrado_inmutable"}
+                disabled={bloqueadoPorCierre}
                 value={jornadaSel}
                 onChange={(e) => setJornadaSel(Number(e.target.value))}
-                className="w-full bg-slate-950 text-white border-2 border-slate-700 p-2.5 rounded-xl text-xs font-black"
+                className="w-full bg-slate-950 text-white border border-slate-700 px-3 py-2 rounded-lg text-sm"
               >
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
                   <option key={n} value={n}>
@@ -527,18 +536,18 @@ export default function PlanillaPage() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-black uppercase text-blue-400 mb-1">
-                2. Encuentro del Fixture
+              <label className="block text-xs font-medium text-slate-400 mb-1">
+                Encuentro del Fixture
               </label>
               <select
-                disabled={soloLectura || acta.estado === "cerrado_inmutable"}
+                disabled={bloqueadoPorCierre}
                 value={fixtureMatchIdSel}
                 onChange={(e) =>
                   seleccionarEncuentroDelFixture(e.target.value, serieSel)
                 }
-                className="w-full bg-slate-950 text-white border-2 border-blue-500 p-2.5 rounded-xl text-xs font-black"
+                className="w-full bg-slate-950 text-white border border-slate-700 px-3 py-2 rounded-lg text-sm"
               >
-                <option value="">-- Seleccionar Partido --</option>
+                <option value="">Seleccionar partido...</option>
                 {duelosDeLaFecha.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.localNombre} vs {d.visitaNombre}
@@ -548,175 +557,184 @@ export default function PlanillaPage() {
             </div>
 
             <div>
-              <label className="block text-[10px] font-black uppercase text-yellow-400 mb-1">
-                3. Serie en Cancha
+              <label className="block text-xs font-medium text-slate-400 mb-1">
+                Serie
               </label>
               <select
-                disabled={soloLectura || acta.estado === "cerrado_inmutable"}
+                disabled={bloqueadoPorCierre}
                 value={serieSel}
                 onChange={(e) =>
                   cambiarSerieYAjustarTiempo(e.target.value as SerieOficial)
                 }
-                className="w-full bg-slate-950 text-yellow-400 border-2 border-yellow-400 p-2.5 rounded-xl text-xs font-black uppercase"
+                className="w-full bg-slate-950 text-white border border-slate-700 px-3 py-2 rounded-lg text-sm"
               >
                 {SERIES_OFICIALES.map((s) => (
                   <option key={s} value={s}>
-                    Serie {s}
+                    {s}
                   </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="block text-[10px] font-black uppercase text-emerald-400 mb-1">
-                4. Minutos por Tiempo ({serieSel})
+              <label className="block text-xs font-medium text-slate-400 mb-1">
+                Minutos por Tiempo
               </label>
               <input
                 type="number"
                 min={15}
                 max={50}
-                disabled={soloLectura || acta.estado === "cerrado_inmutable"}
+                disabled={bloqueadoPorCierre}
                 value={duracionPorTiempo}
                 onChange={(e) => setDuracionPorTiempo(Number(e.target.value))}
-                className="w-full bg-slate-950 text-emerald-400 border-2 border-emerald-500 p-2 rounded-xl text-xs font-black text-center"
+                className="w-full bg-slate-950 text-white border border-slate-700 px-3 py-2 rounded-lg text-sm text-center"
               />
             </div>
           </div>
         </div>
 
         {alertaOperativa && (
-          <div className="bg-slate-900 border-2 border-yellow-400 text-yellow-300 p-4 rounded-xl text-xs font-black">
+          <div className="bg-blue-950/60 border border-blue-800 text-blue-200 p-4 rounded-xl text-sm">
             {alertaOperativa}
           </div>
         )}
 
-        {/* CRONÓMETRO EN VIVO Y MARCADOR */}
-        <div className="bg-slate-900 rounded-2xl border-4 border-slate-700 p-5 space-y-4 shadow-2xl">
-          {/* Barra de Control del Reloj ("Comenzar") */}
+        {/* Cronómetro y Marcador */}
+        <div className="bg-[#0f172a] rounded-xl border border-slate-800 p-5 space-y-5">
           {!soloLectura && acta.estado !== "cerrado_inmutable" && (
-            <div className="flex flex-wrap justify-between items-center gap-3 bg-slate-950 p-3.5 rounded-xl border-2 border-slate-800">
-              <div className="flex items-center gap-3">
-                <span className="font-mono text-2xl sm:text-3xl font-black text-yellow-400 bg-slate-900 px-4 py-1.5 rounded-xl border-2 border-yellow-400">
+            <div className="flex flex-wrap justify-between items-center gap-4 bg-slate-950 p-4 rounded-xl border border-slate-800">
+              <div className="flex items-center gap-4">
+                <span className="font-mono text-3xl font-bold text-white bg-slate-900 px-4 py-2 rounded-lg border border-slate-700">
                   {formatearCronometro(segundosTranscurridos)}
                 </span>
                 <div>
-                  <span className="text-xs font-black uppercase text-white block">
-                    {mitadActual}° Tiempo • Minuto {minuto}&prime;
-                  </span>
-                  <span className="text-[11px] font-bold text-slate-400">
-                    Reglamentario Serie {acta.serie}: 2 tiempos de{" "}
-                    {duracionPorTiempo} min ({duracionPorTiempo * 2} min total)
-                  </span>
+                  <p className="text-sm font-semibold text-white">
+                    {mitadActual}° Tiempo · Minuto {minuto}&prime;
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Serie {acta.serie} ({duracionPorTiempo} min por tiempo)
+                  </p>
                 </div>
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={comenzarOPausarReloj}
-                  className={`px-5 py-2.5 rounded-xl font-black text-xs uppercase border-2 shadow-lg transition ${
-                    relojCorriendo
-                      ? "bg-amber-500 text-black border-white"
-                      : "bg-emerald-600 hover:bg-emerald-500 text-white border-white"
-                  }`}
-                >
-                  {relojCorriendo
-                    ? "⏸ Pausar Reloj"
-                    : segundosTranscurridos === 0
-                    ? "▶ Comenzar Partido"
-                    : "▶ Reanudar Reloj"}
-                </button>
+                {!partidoFinalizado && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={comenzarOPausarReloj}
+                      className={`px-4 py-2 rounded-lg font-medium text-sm flex items-center gap-1.5 transition ${
+                        relojCorriendo
+                          ? "bg-amber-600 hover:bg-amber-500 text-white"
+                          : "bg-emerald-700 hover:bg-emerald-600 text-white"
+                      }`}
+                    >
+                      {relojCorriendo ? (
+                        <>
+                          <Pause className="w-4 h-4" /> Pausar
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-4 h-4" />{" "}
+                          {segundosTranscurridos === 0 ? "Comenzar" : "Reanudar"}
+                        </>
+                      )}
+                    </button>
 
-                {mitadActual === 1 && (
-                  <button
-                    type="button"
-                    onClick={iniciarSegundoTiempo}
-                    className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2.5 rounded-xl font-black text-xs uppercase border-2 border-white"
-                  >
-                    ⏭ Iniciar 2° Tiempo ({duracionPorTiempo + 1}&prime;)
-                  </button>
+                    {mitadActual === 1 && (
+                      <button
+                        type="button"
+                        onClick={iniciarSegundoTiempo}
+                        className="bg-blue-800 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium text-sm flex items-center gap-1.5 transition"
+                      >
+                        <SkipForward className="w-4 h-4" /> 2° Tiempo
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={finalizarTiempoPartido}
+                      className="bg-red-700 hover:bg-red-600 text-white px-4 py-2 rounded-lg font-medium text-sm flex items-center gap-1.5 transition"
+                    >
+                      <Square className="w-4 h-4" /> Finalizar Partido
+                    </button>
+                  </>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSegundosTranscurridos((s) => s + 60);
-                    setMinuto((m) => m + 1);
-                  }}
-                  className="bg-slate-800 hover:bg-slate-700 text-white px-3 py-2.5 rounded-xl font-black text-xs border border-slate-600"
-                >
-                  +1 Min
-                </button>
+                {partidoFinalizado && (
+                  <button
+                    type="button"
+                    onClick={() => setPartidoFinalizado(false)}
+                    className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2 rounded-lg font-medium text-xs border border-slate-700"
+                  >
+                    Reabrir Marcador
+                  </button>
+                )}
               </div>
             </div>
           )}
 
           {/* Marcador */}
           <div className="grid grid-cols-7 items-center text-center gap-2">
-            <div className="col-span-3 bg-slate-950 p-4 rounded-xl border-2 border-blue-500/50">
-              <span className="text-[10px] font-black uppercase text-blue-400 block">
-                LOCAL • {acta.serie}
-              </span>
-              <h2 className="text-base sm:text-lg font-black mt-1">
+            <div className="col-span-3 bg-slate-950 p-4 rounded-xl border border-slate-800">
+              <span className="text-xs font-medium text-blue-400 block">Local</span>
+              <h2 className="text-lg font-bold text-white mt-0.5 truncate">
                 {acta.clubLocalNombre}
               </h2>
-              <p className="text-5xl sm:text-7xl font-black my-2">
+              <p className="text-5xl sm:text-6xl font-bold text-white my-2">
                 {acta.golesLocal}
               </p>
             </div>
 
-            <div className="col-span-1 flex flex-col items-center">
-              <span className="text-[10px] font-black text-slate-400 uppercase">
-                MINUTO
-              </span>
-              <span className="bg-yellow-400 text-black font-black text-xl px-3 py-1 rounded-lg border-2 border-white my-1">
-                {minuto}&prime;
-              </span>
+            <div className="col-span-1">
+              <span className="text-xs font-medium text-slate-500 block">Min</span>
+              <span className="text-xl font-bold text-slate-200">{minuto}&prime;</span>
             </div>
 
-            <div className="col-span-3 bg-slate-950 p-4 rounded-xl border-2 border-emerald-500/50">
-              <span className="text-[10px] font-black uppercase text-emerald-400 block">
-                VISITA • {acta.serie}
-              </span>
-              <h2 className="text-base sm:text-lg font-black mt-1">
+            <div className="col-span-3 bg-slate-950 p-4 rounded-xl border border-slate-800">
+              <span className="text-xs font-medium text-slate-400 block">Visita</span>
+              <h2 className="text-lg font-bold text-white mt-0.5 truncate">
                 {acta.clubVisitaNombre}
               </h2>
-              <p className="text-5xl sm:text-7xl font-black my-2">
+              <p className="text-5xl sm:text-6xl font-bold text-white my-2">
                 {acta.golesVisita}
               </p>
             </div>
           </div>
         </div>
 
-        {/* Captura de Incidencias con Buscador Rápido por Equipo */}
-        {!soloLectura && acta.estado !== "cerrado_inmutable" && (
+        {/* Registro de Incidencias (se oculta al finalizar el partido) */}
+        {!bloqueadoPorCierre && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* Local */}
-            <div className="bg-slate-900 p-4 rounded-2xl border-2 border-blue-500/60 space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-black uppercase text-blue-400">
-                  Nómina Local: {acta.clubLocalNombre}
+            <div className="bg-[#0f172a] p-4 rounded-xl border border-slate-800 space-y-3">
+              <div className="flex justify-between items-center gap-2">
+                <span className="text-sm font-semibold text-white truncate">
+                  {acta.clubLocalNombre}
                 </span>
-                <input
-                  type="text"
-                  placeholder="🔍 Filtrar jugador..."
-                  value={busquedaJugLocal}
-                  onChange={(e) => setBusquedaJugLocal(e.target.value)}
-                  className="bg-slate-950 text-white border border-slate-700 px-2.5 py-1 rounded-lg text-xs font-bold w-36"
-                />
+                <div className="relative w-36">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Filtrar..."
+                    value={busquedaJugLocal}
+                    onChange={(e) => setBusquedaJugLocal(e.target.value)}
+                    className="w-full bg-slate-950 text-white border border-slate-700 pl-7 pr-2 py-1 rounded-lg text-xs"
+                  />
+                </div>
               </div>
 
               <select
                 value={jugadorLocalSel}
                 onChange={(e) => setJugadorLocalSel(e.target.value)}
-                className="w-full bg-slate-950 text-white border-2 border-slate-700 p-3 rounded-xl text-xs font-black"
+                className="w-full bg-slate-950 text-white border border-slate-700 p-2.5 rounded-lg text-sm"
               >
                 <option value="">
-                  -- Seleccionar Jugador ({nominaLocalFiltrada.length}) --
+                  Seleccionar jugador ({nominaLocalFiltrada.length})
                 </option>
                 {nominaLocalFiltrada.map((j) => (
                   <option key={j.id} value={j.id}>
-                    {j.nombre} (RUT: {j.rut || "S/R"})
+                    {j.nombre} ({j.rut || "S/R"})
                   </option>
                 ))}
               </select>
@@ -724,17 +742,15 @@ export default function PlanillaPage() {
               <button
                 type="button"
                 onClick={() => registrarEventoPartido("gol", "local")}
-                className="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white font-black text-xs uppercase rounded-xl border-2 border-white"
+                className="w-full py-2.5 bg-blue-700 hover:bg-blue-600 text-white font-semibold text-sm rounded-lg transition"
               >
-                ⚽ + GOL LOCAL (Min {minuto}&prime;)
+                + Gol Local ({minuto}&prime;)
               </button>
 
               <select
                 value={causalLocal}
-                onChange={(e) =>
-                  setCausalLocal(e.target.value as CodigoCausalRoja)
-                }
-                className="w-full bg-slate-950 text-red-300 border border-red-500/50 p-2 rounded-xl text-xs font-bold"
+                onChange={(e) => setCausalLocal(e.target.value as CodigoCausalRoja)}
+                className="w-full bg-slate-950 text-slate-300 border border-slate-700 p-2 rounded-lg text-xs"
               >
                 {Object.values(CATALOGO_CAUSALES_ROJA).map((r) => (
                   <option key={r.codigo} value={r.codigo}>
@@ -747,46 +763,49 @@ export default function PlanillaPage() {
                 <button
                   type="button"
                   onClick={() => registrarEventoPartido("amarilla", "local")}
-                  className="py-2.5 bg-yellow-400 text-black font-black text-xs uppercase rounded-xl border-2 border-black"
+                  className="py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs rounded-lg"
                 >
-                  🟨 AMARILLA ({minuto}&prime;)
+                  Tarjeta Amarilla
                 </button>
                 <button
                   type="button"
                   onClick={() => registrarEventoPartido("roja", "local")}
-                  className="py-2.5 bg-red-600 text-white font-black text-xs uppercase rounded-xl border-2 border-white"
+                  className="py-2 bg-red-700 hover:bg-red-600 text-white font-semibold text-xs rounded-lg"
                 >
-                  🟥 ROJA ({minuto}&prime;)
+                  Tarjeta Roja
                 </button>
               </div>
             </div>
 
             {/* Visita */}
-            <div className="bg-slate-900 p-4 rounded-2xl border-2 border-emerald-500/60 space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-black uppercase text-emerald-400">
-                  Nómina Visita: {acta.clubVisitaNombre}
+            <div className="bg-[#0f172a] p-4 rounded-xl border border-slate-800 space-y-3">
+              <div className="flex justify-between items-center gap-2">
+                <span className="text-sm font-semibold text-white truncate">
+                  {acta.clubVisitaNombre}
                 </span>
-                <input
-                  type="text"
-                  placeholder="🔍 Filtrar jugador..."
-                  value={busquedaJugVisita}
-                  onChange={(e) => setBusquedaJugVisita(e.target.value)}
-                  className="bg-slate-950 text-white border border-slate-700 px-2.5 py-1 rounded-lg text-xs font-bold w-36"
-                />
+                <div className="relative w-36">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Filtrar..."
+                    value={busquedaJugVisita}
+                    onChange={(e) => setBusquedaJugVisita(e.target.value)}
+                    className="w-full bg-slate-950 text-white border border-slate-700 pl-7 pr-2 py-1 rounded-lg text-xs"
+                  />
+                </div>
               </div>
 
               <select
                 value={jugadorVisitaSel}
                 onChange={(e) => setJugadorVisitaSel(e.target.value)}
-                className="w-full bg-slate-950 text-white border-2 border-slate-700 p-3 rounded-xl text-xs font-black"
+                className="w-full bg-slate-950 text-white border border-slate-700 p-2.5 rounded-lg text-sm"
               >
                 <option value="">
-                  -- Seleccionar Jugador ({nominaVisitaFiltrada.length}) --
+                  Seleccionar jugador ({nominaVisitaFiltrada.length})
                 </option>
                 {nominaVisitaFiltrada.map((j) => (
                   <option key={j.id} value={j.id}>
-                    {j.nombre} (RUT: {j.rut || "S/R"})
+                    {j.nombre} ({j.rut || "S/R"})
                   </option>
                 ))}
               </select>
@@ -794,17 +813,15 @@ export default function PlanillaPage() {
               <button
                 type="button"
                 onClick={() => registrarEventoPartido("gol", "visita")}
-                className="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white font-black text-xs uppercase rounded-xl border-2 border-white"
+                className="w-full py-2.5 bg-blue-700 hover:bg-blue-600 text-white font-semibold text-sm rounded-lg transition"
               >
-                ⚽ + GOL VISITA (Min {minuto}&prime;)
+                + Gol Visita ({minuto}&prime;)
               </button>
 
               <select
                 value={causalVisita}
-                onChange={(e) =>
-                  setCausalVisita(e.target.value as CodigoCausalRoja)
-                }
-                className="w-full bg-slate-950 text-red-300 border border-red-500/50 p-2 rounded-xl text-xs font-bold"
+                onChange={(e) => setCausalVisita(e.target.value as CodigoCausalRoja)}
+                className="w-full bg-slate-950 text-slate-300 border border-slate-700 p-2 rounded-lg text-xs"
               >
                 {Object.values(CATALOGO_CAUSALES_ROJA).map((r) => (
                   <option key={r.codigo} value={r.codigo}>
@@ -817,107 +834,97 @@ export default function PlanillaPage() {
                 <button
                   type="button"
                   onClick={() => registrarEventoPartido("amarilla", "visita")}
-                  className="py-2.5 bg-yellow-400 text-black font-black text-xs uppercase rounded-xl border-2 border-black"
+                  className="py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs rounded-lg"
                 >
-                  🟨 AMARILLA ({minuto}&prime;)
+                  Tarjeta Amarilla
                 </button>
                 <button
                   type="button"
                   onClick={() => registrarEventoPartido("roja", "visita")}
-                  className="py-2.5 bg-red-600 text-white font-black text-xs uppercase rounded-xl border-2 border-white"
+                  className="py-2 bg-red-700 hover:bg-red-600 text-white font-semibold text-xs rounded-lg"
                 >
-                  🟥 ROJA ({minuto}&prime;)
+                  Tarjeta Roja
                 </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* Bitácora con Minutaje Exacto */}
-        <div className="bg-slate-900 p-5 rounded-2xl border-2 border-slate-800 space-y-3">
-          <h3 className="text-sm font-black uppercase">
-            Incidencias Anotadas con Minutaje ({acta.incidencias.length})
+        {/* Incidencias Registradas */}
+        <div className="bg-[#0f172a] p-5 rounded-xl border border-slate-800 space-y-3">
+          <h3 className="text-sm font-bold text-white">
+            Incidencias del Partido ({acta.incidencias.length})
           </h3>
           {acta.incidencias.length === 0 ? (
-            <p className="text-xs text-slate-400 text-center py-4">
-              Presione &ldquo;▶ Comenzar Partido&rdquo; para iniciar el cronómetro y registrar incidencias.
+            <p className="text-sm text-slate-400 py-4 text-center">
+              Sin incidencias registradas aún.
             </p>
           ) : (
             <ul className="space-y-2">
               {acta.incidencias.map((inc, idx) => (
                 <li
                   key={idx}
-                  className="bg-slate-950 p-3 rounded-xl border border-slate-800 flex justify-between items-center text-xs"
+                  className="bg-slate-950 p-3 rounded-lg border border-slate-800 flex justify-between items-center text-xs sm:text-sm"
                 >
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-mono font-black text-yellow-400 bg-slate-900 px-2.5 py-1 rounded">
-                      {inc.minuto}&prime; ({inc.tiempoSegundo || "00:00"})
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono font-semibold text-blue-400">
+                      {inc.minuto}&prime;
                     </span>
-                    <span className="font-black uppercase px-2 py-0.5 rounded bg-slate-800">
+                    <span className="uppercase font-semibold text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-200">
                       {inc.tipo}
                     </span>
-                    <span className="font-black text-white">
-                      {inc.jugadorNombre}
-                    </span>
+                    <span className="font-medium text-white">{inc.jugadorNombre}</span>
                     <span className="text-slate-400">({inc.equipoNombre})</span>
                   </div>
-                  <span className="text-[10px] font-bold text-slate-400">
-                    Mesa: {inc.registradoPor}
-                  </span>
+                  <span className="text-xs text-slate-500">{inc.tiempoSegundo}</span>
                 </li>
               ))}
             </ul>
           )}
         </div>
 
-        {/* FLUJO DE VALIDACIÓN EN 2 PASOS: 1. TURNO -> 2. RATIFICACIÓN ÁRBITRO */}
+        {/* Cierre en 2 Pasos */}
         {!soloLectura && acta.estado !== "cerrado_inmutable" && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Paso 1: Firma del Turno */}
-            <div className="bg-slate-900 p-5 rounded-2xl border-2 border-amber-400/60 space-y-3">
-              <span className="text-[10px] font-black uppercase text-amber-400 block">
-                PASO 1 • MESA DE TURNO
-              </span>
-              <h3 className="text-sm font-black text-white uppercase">
-                Cierre de Planilla por el Director de Turno
+            <div className="bg-[#0f172a] p-5 rounded-xl border border-slate-800 space-y-3">
+              <h3 className="text-sm font-bold text-white">
+                1. Firma del Director de Turno
               </h3>
               <input
                 type="text"
-                placeholder="Nombre y RUT del Turno de Mesa"
+                placeholder="Nombre y RUT del Turno"
                 value={nombreTurno}
                 onChange={(e) => setNombreTurno(e.target.value)}
-                className="w-full bg-slate-950 text-white border-2 border-slate-700 p-3 rounded-xl text-xs font-bold"
+                className="w-full bg-slate-950 text-white border border-slate-700 p-2.5 rounded-lg text-sm"
               />
               <button
                 type="button"
                 onClick={enviarPlanillaPorElTurno}
-                className="w-full bg-amber-400 hover:bg-amber-300 text-black font-black uppercase py-3 rounded-xl border-2 border-white text-xs shadow"
+                className="w-full bg-slate-800 hover:bg-slate-700 text-white font-medium py-2.5 rounded-lg text-sm flex items-center justify-center gap-2 transition"
               >
-                📋 1. Firmar como Turno y Pasar al Árbitro
+                <CheckCircle2 className="w-4 h-4" />
+                Firmar como Turno
               </button>
             </div>
 
-            {/* Paso 2: Ratificación del Árbitro */}
-            <div className="bg-slate-900 p-5 rounded-2xl border-2 border-emerald-500/60 space-y-3">
-              <span className="text-[10px] font-black uppercase text-emerald-400 block">
-                PASO 2 • JUEZ CENTRAL DEL PARTIDO
-              </span>
-              <h3 className="text-sm font-black text-white uppercase">
-                Ratificación del Árbitro y Sello SHA-256
+            <div className="bg-[#0f172a] p-5 rounded-xl border border-slate-800 space-y-3">
+              <h3 className="text-sm font-bold text-white">
+                2. Ratificación del Árbitro (Sello SHA-256)
               </h3>
               <input
                 type="password"
-                placeholder="PIN o Firma Digital del Árbitro Ratificador"
+                placeholder="PIN Arbitral"
                 value={firmaArbitro}
                 onChange={(e) => setFirmaArbitro(e.target.value)}
-                className="w-full bg-slate-950 text-white border-2 border-slate-700 p-3 rounded-xl text-xs font-bold"
+                className="w-full bg-slate-950 text-white border border-slate-700 p-2.5 rounded-lg text-sm"
               />
               <button
                 type="button"
                 onClick={ratificarPorArbitroYSellar}
-                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase py-3 rounded-xl border-2 border-white text-xs shadow"
+                className="w-full bg-blue-700 hover:bg-blue-600 text-white font-medium py-2.5 rounded-lg text-sm flex items-center justify-center gap-2 transition"
               >
-                🔒 2. Ratificar como Árbitro y Sellar Acta
+                <Lock className="w-4 h-4" />
+                Ratificar y Sellar Acta
               </button>
             </div>
           </div>

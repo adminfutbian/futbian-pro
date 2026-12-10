@@ -384,11 +384,9 @@ export default function ConfiguracionPage() {
     <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-6">
       <div className="bg-slate-900 p-5 sm:p-6 rounded-2xl border-2 border-slate-800 space-y-4">
         <div>
-          <span className="bg-blue-600 text-white text-xs font-black px-2.5 py-1 rounded uppercase">
-            PANEL MAESTRO ADMIN ASOCIACIÓN & ADMIN GENERAL
-          </span>
+          
           <h1 className="text-2xl font-black text-white mt-1">
-            Configuración Integral desde Cero (CRUD Completo)
+            Configuración Integral desde Cero 
           </h1>
         </div>
 

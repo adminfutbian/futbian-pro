@@ -65,9 +65,7 @@ export default function LiguillaPage() {
       <div className="bg-slate-900 p-5 rounded-2xl border-2 border-slate-800 space-y-4">
         <div className="flex flex-wrap justify-between items-center gap-4">
           <div>
-            <span className="bg-yellow-400 text-black text-xs font-black px-2.5 py-1 rounded uppercase">
-              POSTEMPORADA POR SERIE • ELIMINACIÓN DIRECTA
-            </span>
+            
             <h1 className="text-2xl font-black text-white mt-1">
               Cuadro Oficial de Liguilla — Serie {serieActiva}
             </h1>

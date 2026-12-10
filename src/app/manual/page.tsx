@@ -478,9 +478,7 @@ export default function ManualUsuarioInteractivoPage() {
         <div className="flex flex-wrap justify-between items-start gap-4">
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="bg-blue-600 text-white text-xs font-black px-3 py-1 rounded-lg uppercase tracking-wider">
-                📖 DOCUMENTACIÓN INTERACTIVA EN VIVO
-              </span>
+              
               <span className="bg-slate-950 text-emerald-400 border border-emerald-500/50 text-xs font-black px-3 py-1 rounded-lg uppercase">
                 Sesión Actual: {rolActualSesion.toUpperCase()}{" "}
                 {emailActualSesion ? `(${emailActualSesion})` : "(Visitante)"}
