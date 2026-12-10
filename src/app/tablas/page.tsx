@@ -4,18 +4,18 @@
 import React, { useEffect, useState } from "react";
 import { db } from "@/lib/firebase";
 import { collection, onSnapshot } from "firebase/firestore";
-import { Club, SERIES_OFICIALES, SerieOficial } from "@/types";
+import { ActaPartido, Club, SERIES_OFICIALES, SerieOficial } from "@/types";
+import { Search, ExternalLink } from "lucide-react";
 
 export default function TablasPage() {
   const [clubes, setClubes] = useState<Club[]>([]);
-  const [serieActiva, setSerieActiva] = useState<SerieOficial | "GENERAL">(
-    "Honor"
-  );
+  const [actas, setActas] = useState<ActaPartido[]>([]);
+  const [serieActiva, setSerieActiva] = useState<SerieOficial | "GENERAL">("Honor");
   const [busquedaClub, setBusquedaClub] = useState("");
   const [cargando, setCargando] = useState(true);
 
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, "equipos"), (snap) => {
+    const unsubClubes = onSnapshot(collection(db, "equipos"), (snap) => {
       const data: Club[] = snap.docs.map((d) => ({
         id: d.id,
         nombre: d.data().nombre || d.id,
@@ -33,43 +33,73 @@ export default function TablasPage() {
       setCargando(false);
     });
 
-    return () => unsub();
+    // Suscripción en tiempo real a las actas para calcular PJ, PG, PE y PP
+    const unsubActas = onSnapshot(collection(db, "actas"), (snap) => {
+      const lista: ActaPartido[] = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<ActaPartido, "id">),
+      }));
+      setActas(lista);
+    });
+
+    return () => {
+      unsubClubes();
+      unsubActas();
+    };
   }, []);
 
-  // Obtener puntos y goles según la serie seleccionada
   const obtenerStatsClub = (c: Club) => {
+    // 1. Calcular PJ, PG, PE, PP desde las actas finalizadas
+    let pj = 0;
+    let pg = 0;
+    let pe = 0;
+    let pp = 0;
+
+    for (const a of actas) {
+      const esFinalizado =
+        a.estado === "cerrado_inmutable" ||
+        a.estado === "pendiente_ratificacion_arbitro";
+      if (!esFinalizado) continue;
+      if (serieActiva !== "GENERAL" && a.serie !== serieActiva) continue;
+
+      if (a.clubLocalId === c.id) {
+        pj++;
+        if (a.golesLocal > a.golesVisita) pg++;
+        else if (a.golesLocal === a.golesVisita) pe++;
+        else pp++;
+      } else if (a.clubVisitaId === c.id) {
+        pj++;
+        if (a.golesVisita > a.golesLocal) pg++;
+        else if (a.golesVisita === a.golesLocal) pe++;
+        else pp++;
+      }
+    }
+
+    // 2. Obtener PTS, GF y GC desde el club
     if (serieActiva === "GENERAL") {
-      return {
-        pts: c.puntos,
-        gf: c.goles_favor,
-        gc: c.goles_contra,
-      };
+      return { pj, pg, pe, pp, pts: c.puntos, gf: c.goles_favor, gc: c.goles_contra };
     }
     const statsSerie = c.estadisticasPorSerie?.[serieActiva];
     if (statsSerie) {
       return {
+        pj,
+        pg,
+        pe,
+        pp,
         pts: statsSerie.puntos || 0,
         gf: statsSerie.goles_favor || 0,
         gc: statsSerie.goles_contra || 0,
       };
     }
-    // Si es Honor y aún no tiene desglose separado, muestra el base
     if (serieActiva === "Honor") {
-      return {
-        pts: c.puntos,
-        gf: c.goles_favor,
-        gc: c.goles_contra,
-      };
+      return { pj, pg, pe, pp, pts: c.puntos, gf: c.goles_favor, gc: c.goles_contra };
     }
-    return { pts: 0, gf: 0, gc: 0 };
+    return { pj, pg, pe, pp, pts: 0, gf: 0, gc: 0 };
   };
 
   const clubesDeLaSerie = clubes
     .filter((c) => {
-      if (
-        serieActiva !== "GENERAL" &&
-        !(c.series || ["Honor"]).includes(serieActiva)
-      ) {
+      if (serieActiva !== "GENERAL" && !(c.series || ["Honor"]).includes(serieActiva)) {
         return false;
       }
       return c.nombre.toLowerCase().includes(busquedaClub.toLowerCase());
@@ -77,10 +107,8 @@ export default function TablasPage() {
     .sort((a, b) => {
       const stA = obtenerStatsClub(a);
       const stB = obtenerStatsClub(b);
-      const difA = stA.gf - stA.gc;
-      const difB = stB.gf - stB.gc;
       if (stB.pts !== stA.pts) return stB.pts - stA.pts;
-      return difB - difA;
+      return stB.gf - stB.gc - (stA.gf - stA.gc);
     });
 
   const normalizarLinkInstagram = (raw: string) => {
@@ -90,169 +118,154 @@ export default function TablasPage() {
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-5">
-      {/* Cabecera con Selector de las 7 Series y Buscador */}
-      <div className="bg-slate-900 p-5 rounded-2xl border-2 border-slate-800 space-y-4">
-        <div className="flex flex-wrap justify-between items-center gap-4">
-          <div>
-            
-            <h1 className="text-2xl font-black text-white mt-1">
-              Tabla de Posiciones —{" "}
-              {serieActiva === "GENERAL"
-                ? "Acumulada General"
-                : `Serie ${serieActiva}`}
+    <div className="min-h-screen bg-[#070b14] text-slate-100 py-8 px-4 sm:px-6">
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Cabecera */}
+        <div className="bg-[#0f172a] p-5 rounded-xl border border-slate-800 space-y-4">
+          <div className="flex flex-wrap justify-between items-center gap-4">
+            <h1 className="text-2xl font-bold text-white">
+              Tabla de Posiciones — {serieActiva === "GENERAL" ? "General" : `Serie ${serieActiva}`}
             </h1>
+
+            <div className="relative w-full sm:w-64">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Buscar club..."
+                value={busquedaClub}
+                onChange={(e) => setBusquedaClub(e.target.value)}
+                className="w-full bg-slate-950 text-white border border-slate-700 pl-9 pr-3 py-2 rounded-lg text-sm"
+              />
+            </div>
           </div>
 
-          <input
-            type="text"
-            placeholder="🔍 Buscar club en la tabla..."
-            value={busquedaClub}
-            onChange={(e) => setBusquedaClub(e.target.value)}
-            className="bg-slate-950 text-white border-2 border-slate-700 px-4 py-2 rounded-xl text-xs font-bold"
-          />
-        </div>
-
-        {/* Pestañas de las 7 Series Oficiales */}
-        <div className="flex flex-wrap gap-2 pt-2 border-t-2 border-slate-800">
-          {SERIES_OFICIALES.map((serie) => (
+          <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-800">
+            {SERIES_OFICIALES.map((serie) => (
+              <button
+                key={serie}
+                type="button"
+                onClick={() => setSerieActiva(serie)}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border transition ${
+                  serieActiva === serie
+                    ? "bg-blue-700 text-white border-blue-500"
+                    : "bg-slate-950 text-slate-400 border-slate-800 hover:text-white"
+                }`}
+              >
+                {serie}
+              </button>
+            ))}
             <button
-              key={serie}
               type="button"
-              onClick={() => setSerieActiva(serie)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase border-2 transition ${
-                serieActiva === serie
-                  ? "bg-yellow-400 text-black border-white"
+              onClick={() => setSerieActiva("GENERAL")}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border transition ${
+                serieActiva === "GENERAL"
+                  ? "bg-blue-700 text-white border-blue-500"
                   : "bg-slate-950 text-slate-400 border-slate-800 hover:text-white"
               }`}
             >
-              {serie}
+              General
             </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setSerieActiva("GENERAL")}
-            className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase border-2 transition ${
-              serieActiva === "GENERAL"
-                ? "bg-blue-600 text-white border-white"
-                : "bg-slate-950 text-slate-400 border-slate-800 hover:text-white"
-            }`}
-          >
-            Tabla General
-          </button>
+          </div>
         </div>
-      </div>
 
-      {/* Tabla de Posiciones */}
-      <div className="bg-slate-900 rounded-2xl border-2 border-slate-800 overflow-hidden shadow-xl">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-950 border-b-2 border-slate-800 text-[11px] font-black uppercase tracking-wider text-slate-400">
-                <th className="p-4 text-center w-16">Pos</th>
-                <th className="p-4">Club Deportivo</th>
-                <th className="p-4 text-center">Instagram</th>
-                <th className="p-4 text-center">GF</th>
-                <th className="p-4 text-center">GC</th>
-                <th className="p-4 text-center">DIF</th>
-                <th className="p-4 text-center bg-slate-950/60 text-yellow-400">
-                  PTS ({serieActiva})
-                </th>
-                <th className="p-4 text-center">Estado Deportivo</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800 text-sm">
-              {cargando ? (
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="p-8 text-center font-bold text-slate-400"
-                  >
-                    Sincronizando clasificación...
-                  </td>
+        {/* Tabla */}
+        <div className="bg-[#0f172a] rounded-xl border border-slate-800 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-950 border-b border-slate-800 text-xs font-semibold uppercase text-slate-400">
+                  <th className="p-3.5 text-center w-12">Pos</th>
+                  <th className="p-3.5">Club</th>
+                  <th className="p-3.5 text-center" title="Partidos Jugados">PJ</th>
+                  <th className="p-3.5 text-center" title="Partidos Ganados">PG</th>
+                  <th className="p-3.5 text-center" title="Partidos Empatados">PE</th>
+                  <th className="p-3.5 text-center" title="Partidos Perdidos">PP</th>
+                  <th className="p-3.5 text-center" title="Goles a Favor">GF</th>
+                  <th className="p-3.5 text-center" title="Goles en Contra">GC</th>
+                  <th className="p-3.5 text-center" title="Diferencia de Gol">DIF</th>
+                  <th className="p-3.5 text-center text-white">PTS</th>
+                  <th className="p-3.5 text-center">Red</th>
+                  <th className="p-3.5 text-center">Estado</th>
                 </tr>
-              ) : (
-                clubesDeLaSerie.map((club, idx) => {
-                  const st = obtenerStatsClub(club);
-                  const dif = st.gf - st.gc;
-                  const enLiguilla = idx < 4;
-                  const igLink = normalizarLinkInstagram(
-                    club.instagramUrl || ""
-                  );
-                  return (
-                    <tr
-                      key={club.id}
-                      className={`transition hover:bg-slate-800/50 ${
-                        enLiguilla ? "border-l-4 border-l-blue-500" : ""
-                      }`}
-                    >
-                      <td className="p-4 text-center font-black">
-                        <span
-                          className={`inline-flex items-center justify-center w-8 h-8 rounded-lg text-xs border-2 ${
-                            enLiguilla
-                              ? "bg-blue-600 text-white border-white"
-                              : "bg-slate-950 text-slate-400 border-slate-700"
-                          }`}
-                        >
+              </thead>
+              <tbody className="divide-y divide-slate-800 text-sm">
+                {cargando ? (
+                  <tr>
+                    <td colSpan={12} className="p-8 text-center text-slate-400">
+                      Cargando posiciones...
+                    </td>
+                  </tr>
+                ) : (
+                  clubesDeLaSerie.map((club, idx) => {
+                    const st = obtenerStatsClub(club);
+                    const dif = st.gf - st.gc;
+                    const igLink = normalizarLinkInstagram(club.instagramUrl || "");
+                    return (
+                      <tr
+                        key={club.id}
+                        className={`hover:bg-slate-800/40 transition ${
+                          idx < 4 ? "border-l-2 border-l-blue-500" : ""
+                        }`}
+                      >
+                        <td className="p-3.5 text-center font-semibold text-slate-300">
                           {idx + 1}
-                        </span>
-                      </td>
-                      <td className="p-4 font-black text-white text-base">
-                        {club.nombre}
-                      </td>
-                      <td className="p-4 text-center">
-                        {igLink ? (
-                          <a
-                            href={igLink}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-block bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-black uppercase px-3 py-1 rounded-lg border border-white/40 transition"
-                          >
-                            📸 Instagram ↗
-                          </a>
-                        ) : (
-                          <span className="text-xs text-slate-600">—</span>
-                        )}
-                      </td>
-                      <td className="p-4 text-center font-bold text-slate-300">
-                        {st.gf}
-                      </td>
-                      <td className="p-4 text-center font-bold text-slate-300">
-                        {st.gc}
-                      </td>
-                      <td className="p-4 text-center font-mono font-black">
-                        <span
-                          className={
-                            dif > 0
-                              ? "text-emerald-400"
-                              : dif < 0
-                              ? "text-red-400"
-                              : "text-slate-400"
-                          }
-                        >
+                        </td>
+                        <td className="p-3.5 font-semibold text-white whitespace-nowrap">
+                          {club.nombre}
+                        </td>
+                        <td className="p-3.5 text-center font-medium text-slate-200">
+                          {st.pj}
+                        </td>
+                        <td className="p-3.5 text-center text-emerald-400">
+                          {st.pg}
+                        </td>
+                        <td className="p-3.5 text-center text-slate-400">
+                          {st.pe}
+                        </td>
+                        <td className="p-3.5 text-center text-red-400">
+                          {st.pp}
+                        </td>
+                        <td className="p-3.5 text-center text-slate-300">{st.gf}</td>
+                        <td className="p-3.5 text-center text-slate-300">{st.gc}</td>
+                        <td className="p-3.5 text-center font-mono text-slate-300">
                           {dif > 0 ? `+${dif}` : dif}
-                        </span>
-                      </td>
-                      <td className="p-4 text-center font-black text-xl bg-slate-950/50 text-yellow-400">
-                        {st.pts}
-                      </td>
-                      <td className="p-4 text-center">
-                        {club.bloqueadoDeportivo ? (
-                          <span className="inline-block bg-red-950 text-red-300 border-2 border-red-500 px-3 py-1 rounded-lg text-xs font-black uppercase">
-                            🔒 Bloqueado
-                          </span>
-                        ) : (
-                          <span className="inline-block bg-emerald-950 text-emerald-300 border-2 border-emerald-500 px-3 py-1 rounded-lg text-xs font-black uppercase">
-                            ✓ Habilitado
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                        </td>
+                        <td className="p-3.5 text-center font-bold text-base text-white">
+                          {st.pts}
+                        </td>
+                        <td className="p-3.5 text-center">
+                          {igLink ? (
+                            <a
+                              href={igLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-medium text-blue-400 hover:text-blue-300"
+                            >
+                              IG
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          ) : (
+                            <span className="text-slate-600">—</span>
+                          )}
+                        </td>
+                        <td className="p-3.5 text-center">
+                          {club.bloqueadoDeportivo ? (
+                            <span className="inline-block bg-red-950/70 text-red-300 border border-red-800 px-2.5 py-0.5 rounded text-xs font-medium">
+                              Bloqueado
+                            </span>
+                          ) : (
+                            <span className="inline-block bg-emerald-950/70 text-emerald-300 border border-emerald-800 px-2.5 py-0.5 rounded text-xs font-medium">
+                              Habilitado
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>

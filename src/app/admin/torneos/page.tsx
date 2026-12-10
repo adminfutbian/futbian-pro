@@ -409,8 +409,8 @@ export default function CrearTorneoPage() {
                     {torneo.estado}
                   </span>
                   <span className="bg-slate-950 text-yellow-400 border border-yellow-400/50 text-xs font-black px-2.5 py-1 rounded uppercase">
-                    {torneo.cantidadEquipos} Clubes •{" "}
-                    {torneo.seriesHabilitadas.length} Series Activas
+                    {torneo.cantidadEquipos ?? 0} Clubes ·{" "}
+                    {torneo.seriesHabilitadas?.length ?? 0} Series Activas
                   </span>
                 </div>
                 <h2 className="text-2xl font-black text-white mt-2">

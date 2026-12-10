@@ -696,13 +696,15 @@ export default function DemoControlOcultoPage() {
 
       await Promise.all([
         setDoc(doc(db, "torneos", "torneo-oficial-2026"), {
-          id: "torneo-oficial-2026",
-          nombre: "Campeonato Oficial San Fabián 2026",
-          formato: "LIGA_TODOS_CONTRA_TODOS",
-          seriesActivas: [...SERIES_OFICIALES],
-          clubesParticipantes: clubesReales.map((c) => c.id),
-          estado: "EN_CURSO",
-          fechaCreacion: new Date().toISOString(),
+            id: "torneo-oficial-2026",
+             nombre: "Campeonato Oficial San Fabián 2026",
+                formato: "LIGA_TODOS_CONTRA_TODOS",
+                cantidadEquipos: clubesReales.length,
+                seriesHabilitadas: [...SERIES_OFICIALES],
+                seriesActivas: [...SERIES_OFICIALES],
+                clubesParticipantes: clubesReales.map((c) => c.id),
+                estado: "EN_CURSO",
+                 fechaCreacion: new Date().toISOString(),
         }),
         setDoc(doc(db, "transmisiones_vivo", "live-demo-1"), {
           id: "live-demo-1",
