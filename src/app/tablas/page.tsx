@@ -19,6 +19,8 @@ export default function TablasPage() {
       const data: Club[] = snap.docs.map((d) => ({
         id: d.id,
         nombre: d.data().nombre || d.id,
+        escudoUrl: d.data().escudoUrl || "",
+        colorPrimario: d.data().colorPrimario || "#1d4ed8",
         series: d.data().series || ["Honor"],
         instagramUrl:
           d.data().instagramUrl || d.data().redesSociales?.instagram || "",
@@ -33,7 +35,6 @@ export default function TablasPage() {
       setCargando(false);
     });
 
-    // Suscripción en tiempo real a las actas para calcular PJ, PG, PE y PP
     const unsubActas = onSnapshot(collection(db, "actas"), (snap) => {
       const lista: ActaPartido[] = snap.docs.map((d) => ({
         id: d.id,
@@ -49,7 +50,6 @@ export default function TablasPage() {
   }, []);
 
   const obtenerStatsClub = (c: Club) => {
-    // 1. Calcular PJ, PG, PE, PP desde las actas finalizadas
     let pj = 0;
     let pg = 0;
     let pe = 0;
@@ -75,7 +75,6 @@ export default function TablasPage() {
       }
     }
 
-    // 2. Obtener PTS, GF y GC desde el club
     if (serieActiva === "GENERAL") {
       return { pj, pg, pe, pp, pts: c.puntos, gf: c.goles_favor, gc: c.goles_contra };
     }
@@ -119,7 +118,7 @@ export default function TablasPage() {
 
   return (
     <div className="min-h-screen bg-[#070b14] text-slate-100 py-8 px-4 sm:px-6">
-      <div className="max-w-7xl mx-auto space-y-6">
+      <div className="max-w-6xl mx-auto space-y-6">
         {/* Cabecera */}
         <div className="bg-[#0f172a] p-5 rounded-xl border border-slate-800 space-y-4">
           <div className="flex flex-wrap justify-between items-center gap-4">
@@ -168,30 +167,30 @@ export default function TablasPage() {
           </div>
         </div>
 
-        {/* Tabla */}
+        {/* Tabla Compacta y Legible */}
         <div className="bg-[#0f172a] rounded-xl border border-slate-800 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-950 border-b border-slate-800 text-xs font-semibold uppercase text-slate-400">
-                  <th className="p-3.5 text-center w-12">Pos</th>
-                  <th className="p-3.5">Club</th>
-                  <th className="p-3.5 text-center" title="Partidos Jugados">PJ</th>
-                  <th className="p-3.5 text-center" title="Partidos Ganados">PG</th>
-                  <th className="p-3.5 text-center" title="Partidos Empatados">PE</th>
-                  <th className="p-3.5 text-center" title="Partidos Perdidos">PP</th>
-                  <th className="p-3.5 text-center" title="Goles a Favor">GF</th>
-                  <th className="p-3.5 text-center" title="Goles en Contra">GC</th>
-                  <th className="p-3.5 text-center" title="Diferencia de Gol">DIF</th>
-                  <th className="p-3.5 text-center text-white">PTS</th>
-                  <th className="p-3.5 text-center">Red</th>
-                  <th className="p-3.5 text-center">Estado</th>
+                  <th className="py-3.5 px-3 text-center w-12">Pos</th>
+                  <th className="py-3.5 px-3 min-w-[220px]">Club</th>
+                  <th className="py-3.5 px-2 text-center w-12" title="Partidos Jugados">PJ</th>
+                  <th className="py-3.5 px-2 text-center w-12" title="Partidos Ganados">PG</th>
+                  <th className="py-3.5 px-2 text-center w-12" title="Partidos Empatados">PE</th>
+                  <th className="py-3.5 px-2 text-center w-12" title="Partidos Perdidos">PP</th>
+                  <th className="py-3.5 px-2 text-center w-12" title="Goles a Favor">GF</th>
+                  <th className="py-3.5 px-2 text-center w-12" title="Goles en Contra">GC</th>
+                  <th className="py-3.5 px-2 text-center w-14" title="Diferencia de Gol">DIF</th>
+                  <th className="py-3.5 px-3 text-center w-16 text-white">PTS</th>
+                  <th className="py-3.5 px-3 text-center w-28">Red Social</th>
+                  <th className="py-3.5 px-3 text-center w-28">Estado</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800 text-sm">
+              <tbody className="divide-y divide-slate-800 text-base">
                 {cargando ? (
                   <tr>
-                    <td colSpan={12} className="p-8 text-center text-slate-400">
+                    <td colSpan={12} className="p-8 text-center text-sm text-slate-400">
                       Cargando posiciones...
                     </td>
                   </tr>
@@ -207,54 +206,76 @@ export default function TablasPage() {
                           idx < 4 ? "border-l-2 border-l-blue-500" : ""
                         }`}
                       >
-                        <td className="p-3.5 text-center font-semibold text-slate-300">
+                        <td className="py-3.5 px-3 text-center font-semibold text-slate-300 tabular-nums">
                           {idx + 1}
                         </td>
-                        <td className="p-3.5 font-semibold text-white whitespace-nowrap">
-                          {club.nombre}
+                        <td className="py-3.5 px-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            {club.escudoUrl ? (
+                              <img
+                                src={club.escudoUrl}
+                                alt={club.nombre}
+                                className="w-8 h-8 rounded-lg object-contain bg-slate-950 p-0.5 border border-slate-700 shrink-0"
+                              />
+                            ) : (
+                              <div
+                                style={{ backgroundColor: club.colorPrimario || "#1d4ed8" }}
+                                className="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs text-white shrink-0 border border-white/10"
+                              >
+                                {club.nombre.slice(0, 2).toUpperCase()}
+                              </div>
+                            )}
+                            <span className="font-semibold text-white whitespace-nowrap truncate">
+                              {club.nombre}
+                            </span>
+                          </div>
                         </td>
-                        <td className="p-3.5 text-center font-medium text-slate-200">
+                        <td className="py-3.5 px-2 text-center font-medium text-slate-200 tabular-nums">
                           {st.pj}
                         </td>
-                        <td className="p-3.5 text-center text-emerald-400">
+                        <td className="py-3.5 px-2 text-center text-emerald-400 tabular-nums">
                           {st.pg}
                         </td>
-                        <td className="p-3.5 text-center text-slate-400">
+                        <td className="py-3.5 px-2 text-center text-slate-400 tabular-nums">
                           {st.pe}
                         </td>
-                        <td className="p-3.5 text-center text-red-400">
+                        <td className="py-3.5 px-2 text-center text-red-400 tabular-nums">
                           {st.pp}
                         </td>
-                        <td className="p-3.5 text-center text-slate-300">{st.gf}</td>
-                        <td className="p-3.5 text-center text-slate-300">{st.gc}</td>
-                        <td className="p-3.5 text-center font-mono text-slate-300">
+                        <td className="py-3.5 px-2 text-center text-slate-300 tabular-nums">
+                          {st.gf}
+                        </td>
+                        <td className="py-3.5 px-2 text-center text-slate-300 tabular-nums">
+                          {st.gc}
+                        </td>
+                        <td className="py-3.5 px-2 text-center font-mono text-sm text-slate-300 tabular-nums">
                           {dif > 0 ? `+${dif}` : dif}
                         </td>
-                        <td className="p-3.5 text-center font-bold text-base text-white">
+                        <td className="py-3.5 px-3 text-center font-bold text-lg text-white tabular-nums">
                           {st.pts}
                         </td>
-                        <td className="p-3.5 text-center">
+                        <td className="py-3.5 px-3 text-center">
                           {igLink ? (
                             <a
                               href={igLink}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-medium text-blue-400 hover:text-blue-300"
+                              className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-400 hover:text-blue-300 whitespace-nowrap"
                             >
-                              IG
-                              <ExternalLink className="w-3 h-3" />
+                              Instagram
+                              <ExternalLink className="w-3.5 h-3.5" />
                             </a>
                           ) : (
-                            <span className="text-slate-600">—</span>
+                            <span className="text-slate-600 text-sm">—</span>
                           )}
                         </td>
-                        <td className="p-3.5 text-center">
+                        <td className="py-3.5 px-3 text-center">
                           {club.bloqueadoDeportivo ? (
-                            <span className="inline-block bg-red-950/70 text-red-300 border border-red-800 px-2.5 py-0.5 rounded text-xs font-medium">
+                            <span className="inline-block bg-red-950/70 text-red-300 border border-red-800 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap">
                               Bloqueado
                             </span>
                           ) : (
-                            <span className="inline-block bg-emerald-950/70 text-emerald-300 border border-emerald-800 px-2.5 py-0.5 rounded text-xs font-medium">
+                            <span className="inline-block bg-emerald-950/70 text-emerald-300 border border-emerald-800 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap">
                               Habilitado
                             </span>
                           )}
